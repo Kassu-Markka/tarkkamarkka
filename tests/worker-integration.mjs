@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import {Miniflare} from "miniflare";
+import {Miniflare,convertV4MiniflareOptions} from "miniflare";
 import {randomBytes} from "node:crypto";
-const mf=new Miniflare({modules:true,scriptPath:".wrangler/bundle/index.js",compatibilityDate:"2026-05-15",durableObjects:{ROOMS:{className:"GameRoom",useSQLite:true}},cf:false});
+const mf=new Miniflare(convertV4MiniflareOptions({modules:true,scriptPath:".wrangler/bundle/index.js",compatibilityDate:"2026-05-15",durableObjects:{ROOMS:{className:"GameRoom",useSQLite:true}},cf:false}));
 const base="http://local";
 const fetch=(path,init)=>mf.dispatchFetch(base+path,init);
 async function result(res){const data=await res.json();assert.equal(res.status,200,JSON.stringify(data));return data}

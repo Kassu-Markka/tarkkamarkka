@@ -7,6 +7,7 @@ import {ReactionEditor,ReactionOverlay} from "../components/reaction-surprise";
 import {type ReactionView} from "../lib/reaction";
 import {JoinQR} from "../components/join-qr";
 import {joinUrl} from "../lib/join-link";
+import {parseQuestionFile} from "../lib/question-import";
 type Q={id:string,title:string,answer:string,unit:string,image?:QuestionImage,betting:boolean,betOptions:BetOption[]};
 type Player={id:string,name:string,score:number,submitted:boolean,betDone?:boolean};
 type State={revision?:number,reaction?:ReactionView,reactionEnabled?:boolean,reactionRemaining?:number,reactionTotal?:number,code:string,name:string,mode:string,limit:number,win:number,exact:number,round:number,phase:string,total:number,question:{title:string,answer?:number,unit:string,image?:string,betting?:boolean,betOptions?:BetOption[]},players:Player[],bids:{id:string,value:number,over:boolean}[],submitted:number,revealed:number,winners:string[],me?:string,myBid?:number,isHost:boolean,betSubmitted:number,myBets?:Bet[],betSummary?:{results:BetResult[],worst:string[],overCount:number},questions?:{title:string,answer:number,unit:string,image?:string,betting?:boolean,betOptions?:BetOption[]}[]};
@@ -102,6 +103,20 @@ export default function Home(){
   }catch(e){setError(e instanceof Error?e.message:"Kuvan käsittely epäonnistui.")}finally{setProcessing(null)}
  }
  function removeImage(id:string){setQs(old=>old.map(q=>{if(q.id!==id)return q;if(q.image)URL.revokeObjectURL(q.image.preview);return {...q,image:undefined}}))}
+ async function importQuestions(file?:File){
+  if(!file||busy||processing)return;
+  setError("");
+  setProcessing("import");
+  try{
+   if(file.size>250_000)throw new Error("Kysymystiedosto on liian suuri (enintään 250 kt).");
+   const imported=parseQuestionFile(await file.text());
+   const added:Q[]=imported.map(q=>({id:crypto.randomUUID(),title:q.title,answer:String(q.answer),unit:q.unit,betting:false,betOptions:[]}));
+   const existing=qs.filter(q=>q.title.trim()||q.answer.trim()||q.image||q.betting);
+   if(existing.length+added.length>100)throw new Error("Pelissä voi olla enintään 100 kysymystä.");
+   setQs(old=>[...old.filter(q=>q.title.trim()||q.answer.trim()||q.image||q.betting),...added]);
+  }catch(e){setError(e instanceof Error?e.message:"Kysymysten tuonti epäonnistui.");}
+  finally{setProcessing(null)}
+ }
  function removeQuestion(id:string){setQs(old=>{const q=old.find(q=>q.id===id);if(q?.image)URL.revokeObjectURL(q.image.preview);return old.filter(q=>q.id!==id)})}
  function join(){perform({action:"join",code:code.trim().toUpperCase(),name:playerName},out=>remember({role:"player",code:out.state.code,token:out.token}));}
  function changeQ(i:number,k:"title"|"answer"|"unit",v:string){setQs(old=>old.map((q,j)=>j===i?{...q,[k]:v}:q))}
@@ -129,6 +144,7 @@ export default function Home(){
  }
  return <main className="front-page"><header className="top"><Brand/>{view!=="home"&&<button className="secondary compact" onClick={()=>{setView("home");setError("")}}>Takaisin</button>}</header>
  {view==="home"?<div className="front-content"><section className="hero"><h1>Ketä osaa arvioida parhaiten<span className="accent">?</span></h1><p>Kenellä on rahat niin tiukilla että joutuu kattomaan hintalappuja?</p></section><div className="front-options">{joinForm}<div className="panel host-card"><h2>Kassun pelikonsoli</h2><p className="muted">Luo kysymykset, lisää kuvat ja aloita peli.</p><button className="secondary full" onClick={()=>{setError("");setView("setup")}}>Luo peli</button></div></div></div>:view==="join"?<div className="join-only">{joinForm}</div>:<div className="setup-wrap"><div className="setup-heading"><div className="eyebrow">KASSU</div><h1>Luo visailu</h1><p className="muted">Lisää kysymykset, vastaukset ja kuvat.</p></div><div className="setup-grid"><section className="panel setup-main"><div className="section-heading"><h2>Kysymykset</h2><span className="muted">{qs.length} kysymystä</span></div>
+ <label>Tuo kysymykset JSON-tiedostosta<input type="file" accept=".json,application/json" disabled={busy||!!processing} onChange={e=>{const file=e.target.files?.[0];e.target.value="";void importQuestions(file)}}/></label>
  {qs.map((q,i)=><div className="question-editor" key={q.id}>
    <div className="editor-top"><span className="q-num">Kysymys {i+1}</span><label className={"bet-toggle "+(q.betting?"active":"")}><input type="checkbox" checked={q.betting} onChange={e=>setQs(old=>old.map(item=>item.id===q.id?{...item,betting:e.target.checked}:item))}/><span>Bettauskierros</span></label><button className="remove" aria-label={"Poista kysymys "+(i+1)} disabled={qs.length===1||!!processing||busy} onClick={()=>removeQuestion(q.id)}>Poista</button></div>
    <div className="editor-fields"><label>Kysymyksen teksti<input aria-label={"Kysymys "+(i+1)} value={q.title} onChange={e=>changeQ(i,"title",e.target.value)} placeholder="Paljonko esine maksaa?"/></label><div className="editor-number"><label>Oikea arvo<input aria-label={"Oikea arvo "+(i+1)} inputMode="decimal" value={q.answer} onChange={e=>changeQ(i,"answer",e.target.value)} placeholder="0"/></label><label>Yksikkö<input aria-label={"Yksikkö "+(i+1)} value={q.unit} onChange={e=>changeQ(i,"unit",e.target.value)} placeholder="€"/></label></div></div>
